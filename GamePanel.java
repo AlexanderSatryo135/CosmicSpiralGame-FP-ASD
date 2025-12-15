@@ -10,20 +10,32 @@ public class GamePanel extends JPanel {
     private JPanel mainContainer;
     private CardLayout cardLayout;
 
-    // Data
+    // Data Lokasi
     private ArrayList<Point> nodeLocations = new ArrayList<>();
     private ArrayList<Wormhole> wormholes = new ArrayList<>();
+    
+    // Data Pemain
     private int p1Pos = 0, p2Pos = 0, currentPlayer = 1;
+    
+    // Koordinat Visual (Untuk Animasi Mulus)
     private Point2D.Float p1SmoothPos = new Point2D.Float(-1, -1);
     private Point2D.Float p2SmoothPos = new Point2D.Float(-1, -1);
+    
+    // --- DATA SKOR (AKUMULATIF) ---
+    private int p1Score = 0;
+    private int p2Score = 0;
+
     private Random rand = new Random();
 
-    // Animasi Vars
+    // Mode Game
+    private boolean isSinglePlayer = false; 
+
+    // Animasi Lingkungan
     private float animationAngle = 0;
     private float pulseScale = 1.0f;
     private boolean pulseGrowing = true;
 
-    // GUI
+    // GUI Components
     private JLabel statusLabel, turnLabel;
     private JButton rollButton;
     private DicePanel diceVisual;
@@ -35,6 +47,7 @@ public class GamePanel extends JPanel {
 
         setupUI();
 
+        // Timer global untuk animasi lingkungan (Black Hole spin)
         Timer ambientTimer = new Timer(50, e -> {
             animationAngle += 0.15f;
             if (animationAngle > Math.PI * 2) animationAngle = 0;
@@ -71,7 +84,7 @@ public class GamePanel extends JPanel {
         turnLabel = new JLabel("GILIRAN: PLAYER 1");
         turnLabel.setFont(new Font("Arial", Font.BOLD, 20));
         turnLabel.setForeground(Color.CYAN);
-        statusLabel = new JLabel("Posisi: START");
+        statusLabel = new JLabel("Posisi: START | Score: 0");
         statusLabel.setFont(new Font("Arial", Font.PLAIN, 16));
         statusLabel.setForeground(Color.WHITE);
         infoPanel.add(turnLabel);
@@ -93,40 +106,55 @@ public class GamePanel extends JPanel {
         add(controlPanel);
     }
 
-    public void initGame() {
+    // --- START GAME ---
+    public void startGame(boolean singlePlayerMode) {
+        this.isSinglePlayer = singlePlayerMode;
+        
+        // Reset Posisi Logika
         p1Pos = 0; p2Pos = 0;
+        
+        // Reset Posisi Visual (Set ke -1 biar di-snap oleh paintComponent nanti)
         p1SmoothPos.setLocation(-1, -1);
         p2SmoothPos.setLocation(-1, -1);
+        
+        // RESET SKOR
+        p1Score = 0;
+        p2Score = 0;
+
         currentPlayer = 1;
+        
         updateTurnLabel();
-        statusLabel.setText("Posisi: START");
+        statusLabel.setText("Posisi: START | Score: 0");
         rollButton.setEnabled(true);
         rollButton.setBackground(new Color(255, 69, 0));
         diceVisual.reset();
         
         SoundManager.resumeBGM();
-        setupStaticWormholes(); // Panggil setup wormhole statis
+        setupStaticWormholes();
         repaint();
     }
 
-    // --- 5 BLACK HOLES 
     private void setupStaticWormholes() {
         wormholes.clear();
-        
-        wormholes.add(new Wormhole(12, 5));   // Lubang 1: Node 13 -> 6 
-        wormholes.add(new Wormhole(25, 40));  // Lubang 2: Node 26 -> 41 
-        wormholes.add(new Wormhole(38, 20));  // Lubang 3: Node 39 -> 21 
-        wormholes.add(new Wormhole(50, 58));  // Lubang 4: Node 51 -> 59 
-        wormholes.add(new Wormhole(60, 15));  // Lubang 5: Node 61 -> 16 
+        wormholes.add(new Wormhole(12, 5));   
+        wormholes.add(new Wormhole(25, 40));  
+        wormholes.add(new Wormhole(38, 20));  
+        wormholes.add(new Wormhole(50, 58));  
+        wormholes.add(new Wormhole(60, 15));  
     }
 
     private void updateTurnLabel() {
-        if (currentPlayer == 1) {
-            turnLabel.setText("GILIRAN: PLAYER 1");
+        if (isSinglePlayer) {
+            turnLabel.setText("SOLO RUN (PLAYER 1)");
             turnLabel.setForeground(Color.CYAN);
         } else {
-            turnLabel.setText("GILIRAN: PLAYER 2");
-            turnLabel.setForeground(Color.MAGENTA);
+            if (currentPlayer == 1) {
+                turnLabel.setText("GILIRAN: PLAYER 1");
+                turnLabel.setForeground(Color.CYAN);
+            } else {
+                turnLabel.setText("GILIRAN: PLAYER 2");
+                turnLabel.setForeground(Color.MAGENTA);
+            }
         }
     }
 
@@ -151,7 +179,7 @@ public class GamePanel extends JPanel {
 
     private void finalizeTurnResult() {
         int diceValue = rand.nextInt(6) + 1;
-        boolean isGreen = rand.nextDouble() < 0.70; 
+        boolean isGreen = rand.nextDouble() < 0.70; // 70% Hijau
 
         Color resultColor = isGreen ? Color.GREEN : Color.RED;
         diceVisual.setDice(diceValue, resultColor);
@@ -160,39 +188,69 @@ public class GamePanel extends JPanel {
         int totalSteps = isGreen ? diceValue : -diceValue;
         String colorText = isGreen ? "(MAJU)" : "(MUNDUR)";
         
-        statusLabel.setText("P" + currentPlayer + " Moves: " + diceValue + " " + colorText);
+        int currentScore = (currentPlayer == 1) ? p1Score : p2Score;
+        statusLabel.setText("P" + currentPlayer + " Moves: " + diceValue + " " + colorText + " | Total Score: " + currentScore);
         statusLabel.setForeground(resultColor);
         
-        processStepMovement(Math.abs(totalSteps), (totalSteps > 0) ? 1 : -1, diceValue);
+        processStepMovement(Math.abs(totalSteps), (totalSteps > 0) ? 1 : -1, isGreen);
     }
 
-    private void processStepMovement(int remainingSteps, int direction, int originalDiceFace) {
+    private void processStepMovement(int remainingSteps, int direction, boolean isForward) {
         if (remainingSteps <= 0) {
-            checkPostMovementEvents(originalDiceFace);
+            checkPostMovementEvents(); 
             return;
         }
         int currentIntPos = (currentPlayer == 1) ? p1Pos : p2Pos;
         int nextIntPos = currentIntPos + direction;
         
+        // Cek Tembok (Batas 0 dan 63)
         if (nextIntPos < 0 || nextIntPos > 63) {
-            processStepMovement(remainingSteps - 1, direction, originalDiceFace);
+            // Jika mentok tembok, langkah hangus tapi tetap rekursif sampai habis
+            processStepMovement(remainingSteps - 1, direction, isForward);
             return;
         }
         
+        // 1. Update Posisi Pemain
         if (currentPlayer == 1) p1Pos = nextIntPos; else p2Pos = nextIntPos;
-        smoothTransitionToNode(nextIntPos, () -> processStepMovement(remainingSteps - 1, direction, originalDiceFace));
+
+        // 2. Update Skor (Akumulatif per langkah)
+        // Skor Maju +1, Mundur -1. Tidak ada batas bawah (bisa minus).
+        if (isForward) {
+            if (currentPlayer == 1) p1Score++; else p2Score++;
+        } else {
+            if (currentPlayer == 1) p1Score--; else p2Score--;
+        }
+
+        // 3. Animasi Gerak
+        smoothTransitionToNode(nextIntPos, () -> processStepMovement(remainingSteps - 1, direction, isForward));
     }
 
     private void smoothTransitionToNode(int targetNodeIdx, Runnable onComplete) {
+        // SAFETY CHECK: Jika node belum ada (window belum siap), skip animasi, langsung complete
+        if (nodeLocations.isEmpty() || targetNodeIdx >= nodeLocations.size()) {
+            onComplete.run();
+            return;
+        }
+
         Point targetPoint = nodeLocations.get(targetNodeIdx);
         Point2D.Float currentSmoothPos = (currentPlayer == 1) ? p1SmoothPos : p2SmoothPos;
+        
+        // SAFETY CHECK: Jika posisi awal masih -1 (belum snap), paksa snap ke node sebelumnya/start
+        if (currentSmoothPos.x < 0) {
+            currentSmoothPos.setLocation(targetPoint.x, targetPoint.y);
+            onComplete.run();
+            return;
+        }
+
         final float startX = currentSmoothPos.x;
         final float startY = currentSmoothPos.y;
         final float targetX = targetPoint.x;
         final float targetY = targetPoint.y;
+
         Timer smoothTimer = new Timer(15, null);
         final long startTime = System.currentTimeMillis();
-        final long duration = 300;
+        final long duration = 300; // Kecepatan animasi (300ms per langkah)
+
         smoothTimer.addActionListener(e -> {
             long elapsed = System.currentTimeMillis() - startTime;
             float progress = (float) elapsed / duration;
@@ -212,41 +270,76 @@ public class GamePanel extends JPanel {
         smoothTimer.start();
     }
 
-    private void checkPostMovementEvents(int diceFace) {
+    private void checkPostMovementEvents() {
         int currentPos = (currentPlayer == 1) ? p1Pos : p2Pos;
+
+        // --- 1. CEK MENANG ---
         if (currentPos >= 63) {
             SoundManager.stopBGM();
             SoundManager.playSound("win.wav");
-            JOptionPane.showMessageDialog(this, "GAME OVER!\nPlayer " + currentPlayer + " MENANG!");
-            statusLabel.setText("WINNER: PLAYER " + currentPlayer);
+            
+            // Ambil Skor Akhir
+            int finalScore = (currentPlayer == 1) ? p1Score : p2Score;
+
+            String msg = "GAME OVER!\nPlayer " + currentPlayer + " MENANG!";
+            msg += "\n\n=== FINAL SCORE ===";
+            msg += "\nPlayer " + currentPlayer + ": " + finalScore + " Points";
+            
+            JOptionPane.showMessageDialog(this, msg);
+            statusLabel.setText("WINNER: P" + currentPlayer + " | FINAL SCORE: " + finalScore);
             return;
         }
+
+        // --- 2. CEK BLACK HOLE (HANYA PINDAH POSISI, SKOR TETAP) ---
         boolean teleported = false;
         for (Wormhole w : wormholes) {
             if (currentPos == w.start) {
                 SoundManager.playSound("teleport.wav");
                 JOptionPane.showMessageDialog(this, "TERHISAP BLACK HOLE! Pindah ke " + (w.end + 1));
+                
+                // Pindahkan Posisi Fisik Saja
                 if (currentPlayer == 1) p1Pos = w.end; else p2Pos = w.end;
-                Point dest = nodeLocations.get(w.end);
-                if(currentPlayer == 1) p1SmoothPos.setLocation(dest.x, dest.y);
-                else p2SmoothPos.setLocation(dest.x, dest.y);
+                currentPos = w.end; // Update local var
+
+                // Update Visual
+                if (!nodeLocations.isEmpty() && w.end < nodeLocations.size()) {
+                    Point dest = nodeLocations.get(w.end);
+                    if(currentPlayer == 1) p1SmoothPos.setLocation(dest.x, dest.y);
+                    else p2SmoothPos.setLocation(dest.x, dest.y);
+                }
+                
                 repaint();
                 teleported = true;
                 break;
             }
         }
         
-        if (diceFace == 5) {
-            if(!teleported) JOptionPane.showMessageDialog(this, "ANGKA 5! EXTRA TURN!");
+        // Update Label Info
+        int currentTotalScore = (currentPlayer == 1) ? p1Score : p2Score;
+        statusLabel.setText("Landed on Node " + (currentPos+1) + " | Total Score: " + currentTotalScore);
+
+        // --- 3. CEK EXTRA TURN (Kelipatan 5) ---
+        int nodeNumber = currentPos + 1;
+        boolean isExtraTurn = (nodeNumber % 5 == 0 && nodeNumber != 1);
+
+        if (isExtraTurn) {
+            JOptionPane.showMessageDialog(this, "NODE " + nodeNumber + " (Kelipatan 5)!\nEXTRA TURN!");
             rollButton.setEnabled(true);
         } else {
-            currentPlayer = (currentPlayer == 1) ? 2 : 1;
-            updateTurnLabel();
-            rollButton.setEnabled(true);
-            rollButton.setBackground(new Color(255, 69, 0));
+            // Ganti Giliran
+            if (isSinglePlayer) {
+                rollButton.setEnabled(true);
+                rollButton.setBackground(new Color(255, 69, 0));
+            } else {
+                currentPlayer = (currentPlayer == 1) ? 2 : 1;
+                updateTurnLabel();
+                rollButton.setEnabled(true);
+                rollButton.setBackground(new Color(255, 69, 0));
+            }
         }
     }
 
+    // --- PAINTING METHODS ---
     @Override
     protected void paintComponent(Graphics g) {
         super.paintComponent(g);
@@ -258,6 +351,7 @@ public class GamePanel extends JPanel {
 
         calculateEllipticalSpiral(getWidth() / 2, getHeight() / 2);
 
+        // SNAP START: Jika posisi visual masih -1 (awal game), paksa ke Node 0
         if (!nodeLocations.isEmpty()) {
             Point start = nodeLocations.get(0);
             if (p1SmoothPos.x == -1) p1SmoothPos.setLocation(start.x, start.y);
@@ -303,8 +397,11 @@ public class GamePanel extends JPanel {
         if (!nodeLocations.isEmpty()) {
             int offset1 = (Math.abs(p1Pos - p2Pos) < 1) ? -12 : 0;
             drawUFO(g2d, (int)p1SmoothPos.x + offset1, (int)p1SmoothPos.y, Color.CYAN, "P1");
-            int offset2 = (Math.abs(p1Pos - p2Pos) < 1) ? 12 : 0;
-            drawUFO(g2d, (int)p2SmoothPos.x + offset2, (int)p2SmoothPos.y, Color.MAGENTA, "P2");
+            
+            if (!isSinglePlayer) {
+                int offset2 = (Math.abs(p1Pos - p2Pos) < 1) ? 12 : 0;
+                drawUFO(g2d, (int)p2SmoothPos.x + offset2, (int)p2SmoothPos.y, Color.MAGENTA, "P2");
+            }
         }
     }
 

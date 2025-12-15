@@ -22,7 +22,7 @@ public class SoundManager {
     // Memutar BGM (Looping)
     public static void playBGM(String filename) {
         try {
-            if (bgmClip != null && bgmClip.isRunning()) return; // Jangan play kalau sudah jalan
+            if (bgmClip != null && bgmClip.isRunning()) return; 
 
             File soundFile = new File(filename);
             if (soundFile.exists()) {

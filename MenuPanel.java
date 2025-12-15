@@ -4,7 +4,7 @@ import java.awt.*;
 public class MenuPanel extends JPanel {
     private JPanel mainContainer;
     private CardLayout cardLayout;
-    private GamePanel gamePanel; // Referensi ke game panel untuk initGame
+    private GamePanel gamePanel;
 
     public MenuPanel(JPanel mainContainer, CardLayout cardLayout, GamePanel gamePanel) {
         this.mainContainer = mainContainer;
@@ -13,7 +13,7 @@ public class MenuPanel extends JPanel {
 
         setLayout(new GridBagLayout());
         GridBagConstraints gbc = new GridBagConstraints();
-        gbc.insets = new Insets(20, 20, 20, 20);
+        gbc.insets = new Insets(15, 20, 15, 20);
         gbc.gridx = 0; gbc.gridy = 0;
 
         JLabel title = new JLabel("COSMIC SPIRAL");
@@ -22,18 +22,26 @@ public class MenuPanel extends JPanel {
         add(title, gbc);
 
         gbc.gridy++;
-        JLabel subTitle = new JLabel("Space Adventure Board Game");
-        subTitle.setFont(new Font("SansSerif", Font.PLAIN, 20));
+        JLabel subTitle = new JLabel("Choose Game Mode");
+        subTitle.setFont(new Font("SansSerif", Font.PLAIN, 24));
         subTitle.setForeground(Color.WHITE);
         add(subTitle, gbc);
 
         gbc.gridy++;
-        JButton startBtn = createStyledButton("START BATTLE", new Color(0, 150, 255));
-        startBtn.addActionListener(e -> {
-            gamePanel.initGame(); // Reset game baru
+        JButton btn1P = createStyledButton("1 PLAYER (SOLO RUN)", new Color(34, 139, 34)); // Hijau
+        btn1P.addActionListener(e -> {
+            gamePanel.startGame(true); 
             cardLayout.show(mainContainer, "GAME");
         });
-        add(startBtn, gbc);
+        add(btn1P, gbc);
+
+        gbc.gridy++;
+        JButton btn2P = createStyledButton("2 PLAYERS (VERSUS)", new Color(0, 150, 255)); // Biru
+        btn2P.addActionListener(e -> {
+            gamePanel.startGame(false); 
+            cardLayout.show(mainContainer, "GAME");
+        });
+        add(btn2P, gbc);
     }
 
     @Override
@@ -52,7 +60,7 @@ public class MenuPanel extends JPanel {
         btn.setBackground(color);
         btn.setForeground(Color.WHITE);
         btn.setFocusPainted(false);
-        btn.setPreferredSize(new Dimension(250, 60));
+        btn.setPreferredSize(new Dimension(300, 60));
         btn.setBorder(BorderFactory.createLineBorder(Color.WHITE, 2));
         btn.setCursor(new Cursor(Cursor.HAND_CURSOR));
         return btn;
